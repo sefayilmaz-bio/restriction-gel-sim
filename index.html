@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DigestLab — Sanal Restriksiyon Kesimi &amp; Agaroz Jel Simülatörü</title>
+  <meta name="description" content="In-silico Type II restriction enzyme digestion, plasmid/linear cleavage mapping, and Ferguson-model agarose gel electrophoresis simulator." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <rect x="2" y="2" width="24" height="24" rx="6" stroke="currentColor" stroke-width="2" />
+          <line x1="7" y1="8" x2="12" y2="8" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" />
+          <line x1="7" y1="13" x2="12" y2="13" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" />
+          <line x1="7" y1="19" x2="12" y2="19" stroke="#38bdf8" stroke-width="1.5" stroke-linecap="round" />
+          <line x1="16" y1="10" x2="21" y2="10" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" />
+          <line x1="16" y1="17" x2="21" y2="17" stroke="#34d399" stroke-width="2" stroke-linecap="round" />
+        </svg>
+      </div>
+      <div>
+        <h1>DigestLab</h1>
+        <p class="subtitle">Sanal Restriksiyon Enzim Kesimi &amp; Agaroz Jel Elektroforezi Simülatörü</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnLoadSample" class="btn btn-primary" type="button">Örnek Sekans Yükle</button>
+      <select id="presetSelect" class="select-compact" aria-label="Örnek DNA seçimi">
+        <option value="puc19">pUC19 Klonlama Plazmidi (2.686 bp, Dairesel)</option>
+        <option value="egfp">CMV-EGFP İfade Kaseti (1.620 bp, Lineer)</option>
+        <option value="pbr322">pBR322 Vektör Modeli (4.361 bp, Dairesel)</option>
+      </select>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Input & Enzyme Selection -->
+    <section class="panel input-panel">
+      <div class="panel-header">
+        <h2>1. DNA Sekansı &amp; Topoloji</h2>
+        <div class="seq-badges">
+          <span class="badge" id="badgeLength">0 bp</span>
+          <span class="badge" id="badgeGC">GC: 0.0%</span>
+        </div>
+      </div>
+
+      <div class="topology-row">
+        <div class="segmented" role="group" aria-label="DNA Topolojisi">
+          <button type="button" id="topoCircular" class="seg-btn active" data-topo="circular">Dairesel (Plazmid)</button>
+          <button type="button" id="topoLinear" class="seg-btn" data-topo="linear">Lineer (PCR / Genomik)</button>
+        </div>
+        <button type="button" id="btnClearSeq" class="btn btn-ghost btn-sm">Temizle</button>
+      </div>
+
+      <label class="sr-only" for="dnaInput">FASTA veya Ham DNA Sekansı</label>
+      <textarea id="dnaInput" class="code-input" rows="5" spellcheck="false" placeholder=">Ornek_Plazmid&#10;ATGGCTAGCGAATTCGGATCCAAGCTT... (FASTA veya ham A/T/G/C dizisi yapıştırın)"></textarea>
+      <div id="seqWarning" class="notice hidden" role="alert"></div>
+
+      <div class="panel-header sub-header">
+        <h2>2. Restriksiyon Enzimleri (<span id="selectedCount">0</span> seçili)</h2>
+        <div class="enzyme-tools">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="chkCuttersOnly" />
+            <span>Sadece kesenler</span>
+          </label>
+          <button type="button" id="btnClearEnzymes" class="btn btn-ghost btn-sm">Seçimi Sıfırla</button>
+        </div>
+      </div>
+
+      <div class="search-row">
+        <input type="text" id="enzymeSearch" class="text-input" placeholder="Enzim veya tanıma dizisi ara (örn. EcoRI, GAATTC, Blunt)..." aria-label="Enzim ara" />
+      </div>
+
+      <div id="enzymeGrid" class="enzyme-grid" role="group" aria-label="Restriksiyon enzim listesi"></div>
+
+      <div class="panel-header sub-header">
+        <h2>3. Jel Elektroforezi Parametreleri</h2>
+      </div>
+
+      <div class="gel-controls">
+        <div class="control-item">
+          <div class="control-label">
+            <label for="agarosePct">Agaroz Konsantrasyonu</label>
+            <strong id="agarosePctVal">1.0%</strong>
+          </div>
+          <input type="range" id="agarosePct" min="0.5" max="3.0" step="0.1" value="1.0" />
+        </div>
+
+        <div class="control-item">
+          <div class="control-label">
+            <label for="runTime">Yürütme Süresi (100 V)</label>
+            <strong id="runTimeVal">55 dk</strong>
+          </div>
+          <input type="range" id="runTime" min="25" max="100" step="5" value="55" />
+        </div>
+
+        <div class="control-item">
+          <label for="ladderSelect">DNA Markörü (Ladder)</label>
+          <select id="ladderSelect" class="select-full">
+            <option value="1kb">1 kb Plus Ladder (250 bp – 10 kb)</option>
+            <option value="100bp">100 bp Ladder (100 bp – 1.5 kb)</option>
+          </select>
+        </div>
+
+        <div class="control-item">
+          <label for="stainSelect">Boya / Görüntüleme</label>
+          <select id="stainSelect" class="select-full">
+            <option value="sybr">SYBR Safe (UV Yeşil)</option>
+            <option value="etbr">Etidyum Bromür (UV Turuncu)</option>
+            <option value="invert">Ters Baskı (Beyaz Arka Plan)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button type="button" id="btnRunDigest" class="btn btn-accent">Kesimi Çalıştır &amp; Jeli Simüle Et</button>
+      </div>
+    </section>
+
+    <!-- Right Column: Visuals & Tables -->
+    <section class="results-column">
+      <!-- KPI Strip -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Toplam Kesim Noktası</span>
+          <strong class="kpi-value" id="kpiCuts">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Oluşan Fragment</span>
+          <strong class="kpi-value" id="kpiFragments">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">En Büyük / En Küçük</span>
+          <strong class="kpi-value" id="kpiRange">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Optimal Jel Çözünürlüğü</span>
+          <strong class="kpi-value" id="kpiWindow">—</strong>
+        </div>
+      </div>
+
+      <!-- Visual Grid: Gel + Map -->
+      <div class="visual-grid">
+        <div class="panel gel-panel">
+          <div class="panel-header">
+            <h2>Agaroz Jel Simülasyonu</h2>
+            <div class="export-group">
+              <button type="button" id="btnExportPNG" class="btn btn-outline btn-sm">PNG İndir</button>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="gelCanvas" width="580" height="430" aria-label="Agaroz jel elektroforezi simülasyonu"></canvas>
+            <div id="gelTooltip" class="tooltip hidden" role="status"></div>
+          </div>
+          <p class="caption">Bant parlaklığı DNA kütlesi (bp × kopya sayısı) ile orantılıdır. Detaylar için bantların üzerine gelin.</p>
+        </div>
+
+        <div class="panel map-panel">
+          <div class="panel-header">
+            <h2 id="mapTitle">Restriksiyon Haritası</h2>
+            <span class="badge badge-muted" id="mapTopoBadge">Dairesel</span>
+          </div>
+          <div id="mapContainer" class="map-container" aria-label="Restriksiyon haritası"></div>
+          <div id="overhangBox" class="overhang-box">
+            <h3>Seçili Enzim Uç Yapıları</h3>
+            <div id="overhangList" class="overhang-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fragments Table -->
+      <div class="panel table-panel">
+        <div class="panel-header">
+          <h2>Kesim Fragment Tablosu</h2>
+          <div class="export-group">
+            <button type="button" id="btnExportCSV" class="btn btn-outline btn-sm">CSV İndir</button>
+            <button type="button" id="btnExportFASTA" class="btn btn-outline btn-sm">FASTA İndir</button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Uzunluk (bp)</th>
+                <th>Başlangıç – Bitiş</th>
+                <th>5' Enzim</th>
+                <th>3' Enzim</th>
+                <th>GC (%)</th>
+                <th>Kütle Payı</th>
+                <th>Tahmini Göç (mm)</th>
+              </tr>
+            </thead>
+            <tbody id="fragmentTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>DigestLab · Tamamen istemci taraflı biyoinformatik simülatörü · Ferguson yarı-logaritmik mobilite modeli</span>
+  </footer>
+
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
